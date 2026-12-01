@@ -30,6 +30,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
 ]
 requires-python = ">=3.11"
 # Follow guidelines from https://scientific-python.org/specs/spec-0000/
@@ -51,7 +52,7 @@ test = [
 
 [tool.cibuildwheel]
 build-verbosity = 1
-skip = ["*-manylinux_i686", "*_ppc64le", "*_s390x", "cp313t-*"]
+skip = ["*-manylinux_i686", "*_ppc64le", "*_s390x"]
 # Let's use a more recent version of the manylinux image for more modern compilers
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
@@ -59,5 +60,5 @@ test-groups = ["test"]
 test-command = ["python -m pytest --pyargs numexpr"]
 
 [[tool.cibuildwheel.overrides]]
-select = "cp314t-*"
+select = "cp31*t-*"
 test-command = ["python -m pytest --parallel-threads=4 --pyargs numexpr"]
