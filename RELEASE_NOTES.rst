@@ -6,6 +6,10 @@ Changes from 2.14.2 to 2.14.3
 -----------------------------
 
 * **Under development.**
+* Re-landed PEP 561 static typing support (``py.typed``, ``.pyi`` stubs, and
+  inline type annotations) with an explicit ``import numpy.typing`` in
+  ``numexpr.necompiler`` so importing ``numexpr`` remains compatible with
+  NumPy 1.26 (#588).
 * Replaced expression-string blacklist filtering with AST validation before
   evaluation, and disabled Python builtins while sanitization is enabled.
   This closes sanitizer bypasses in both cached and ``disable_cache=True``

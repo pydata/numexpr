@@ -9,6 +9,8 @@
 #  rights to use.
 ####################################################################
 
+# mypy: ignore-errors
+
 import gc
 import os
 import platform
@@ -1663,6 +1665,48 @@ def suite():
 
 
     return theSuite
+
+
+def test_static_typing_numpy1x_compat():
+    """Verify PEP 561 artifacts and explicit numpy.typing import for NumPy < 2.0 (gh-588)."""
+    import ast
+    from pathlib import Path
+
+    pkg_dir = Path(__file__).resolve().parent.parent
+    assert (pkg_dir / 'py.typed').is_file()
+    assert (pkg_dir / 'interpreter.pyi').is_file()
+    assert (pkg_dir / 'version.pyi').is_file()
+
+    # Ensure every runtime module referencing numpy.typing imports it explicitly
+    # so runtime annotation evaluation works on NumPy 1.26 (which does not
+    # lazily expose numpy.typing via numpy.__getattr__).
+    for py_file in pkg_dir.glob('*.py'):
+        source = py_file.read_text(encoding='utf-8')
+        if 'numpy.typing' not in source:
+            continue
+        tree = ast.parse(source, filename=str(py_file))
+        has_future_annotations = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == '__future__'
+            and any(alias.name == 'annotations' for alias in node.names)
+            for node in tree.body
+        )
+        has_explicit_import = any(
+            (
+                isinstance(node, ast.Import)
+                and any(alias.name == 'numpy.typing' for alias in node.names)
+            )
+            or (
+                isinstance(node, ast.ImportFrom)
+                and node.module == 'numpy'
+                and any(alias.name == 'typing' for alias in node.names)
+            )
+            for node in tree.body
+        )
+        assert has_future_annotations or has_explicit_import, (
+            f'{py_file.name} references numpy.typing without explicit import '
+            'or future annotations'
+        )
 
 
 if __name__ == '__main__':
