@@ -836,6 +836,8 @@ vm_engine_iter_parallel(NpyIter *iter, const vm_params& params,
 
     /* Synchronization point for all threads (wait for initialization) */
     pthread_mutex_lock(&gs.count_threads_mutex);
+    /* Reset once, before releasing workers for this parallel job. */
+    gs.init_sentinels_done = 0;
     if (gs.count_threads < gs.nthreads) {
         gs.count_threads++;
         /* Beware of spurious wakeups. See issue pydata/numexpr#306. */

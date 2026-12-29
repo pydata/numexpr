@@ -377,6 +377,16 @@ class test_numexpr2(test_numexpr):
     """Testing with 2 threads"""
     nthreads = 2
 
+    def test_parallel_output_written_on_repeated_evaluation(self):
+        # A stale work index must not leave any part of out untouched (#591).
+        a = arange(300_000, dtype=np.float64)
+        expected = a + 1
+        out = empty(a.shape, dtype=a.dtype)
+        for _ in range(128):
+            out.fill(-1)
+            evaluate("a + 1", local_dict={"a": a}, out=out)
+            assert_array_equal(out, expected)
+
 
 class test_evaluate(TestCase):
     def test_simple(self):
