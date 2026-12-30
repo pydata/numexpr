@@ -12,6 +12,7 @@
 #include <math.h>
 #include <string.h>
 #include <assert.h>
+#include <limits>
 #include <vector>
 
 #include "numexpr_config.hpp"
@@ -128,6 +129,24 @@ op_signature(int op, unsigned int n) {
 */
 
 typedef float (*FuncFFPtr)(float);
+
+/* The % and // of Python for the int and long long opcodes. The quotient is
+   rounded down and the remainder has the sign of the divisor. Division by zero
+   gives 0. The smallest value divided by -1 does not fit in the type, which is
+   undefined behavior in C and a crash on x86, so it wraps around as in NumPy. */
+template <typename T>
+inline T floor_mod(T a, T b) {
+    if (b == 0 || b == -1) return 0;
+    T r = a % b;
+    return (r != 0 && (r < 0) != (b < 0)) ? r + b : r;
+}
+
+template <typename T>
+inline T floor_div(T a, T b) {
+    if (b == 0) return 0;
+    if (b == -1) return a == (std::numeric_limits<T>::min)() ? a : -a;
+    return a / b - ((a % b != 0) && ((a < 0) != (b < 0)));
+}
 
 #ifdef _WIN32
 inline float signf2(float x) { // needed to wait for bespoke_functions to be loaded

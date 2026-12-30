@@ -860,6 +860,26 @@ class test_evaluate(TestCase):
         main_l = evaluate('b // m')
         assert_equal(main_l, a // m)
 
+    def test_integer_division_limits(self):
+        # The remainder has to be right for the whole range of the type
+        for dtype in (np.int32, np.int64):
+            info = np.iinfo(dtype)
+            limits = [info.min, info.min + 1, info.min // 2 - 1, -3, -2, -1,
+                      0, 1, 2, 3, info.max // 2 + 2, info.max - 1, info.max]
+            a, b = np.meshgrid(np.array(limits, dtype=dtype),
+                               np.array([n for n in limits if n != 0], dtype=dtype))
+            with np.errstate(over='ignore'):  # info.min // -1
+                mod, div = np.mod(a, b), np.floor_divide(a, b)
+            assert_equal(evaluate('a % b'), mod)
+            assert_equal(evaluate('a // b'), div)
+
+    def test_integer_division_by_zero(self):
+        for dtype in (np.int32, np.int64):
+            a = np.array([np.iinfo(dtype).min, -1, 0, 1], dtype=dtype)
+            zero = np.zeros_like(a)
+            assert_equal(evaluate('a % zero'), zero)
+            assert_equal(evaluate('a // zero'), zero)
+
     def test_negative_power_scalar(self):
         # Test for issue #428, where the power is negative and the base is an
         # integer. This was running afoul in the precomputation in `expressions.py:pow_op()`
