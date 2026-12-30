@@ -1220,6 +1220,14 @@ class test_strings(TestCase):
         res2 = evaluate(expr)
         assert_array_equal(res1, res2)
 
+    def test_compare_unsigned_bytes(self):
+        left = np.array([b"\x80", b"\x7f", b"\xffx", b"a", b"same"], dtype="S4")
+        right = np.array([b"\x7f", b"\x80", b"\xffy", b"a\x80", b"same"], dtype="S6")
+        for op in ("<", "<=", ">", ">=", "==", "!="):
+            with self.subTest(op=op):
+                expression = f"left {op} right"
+                assert_array_equal(evaluate(expression), eval(expression))
+
     def test_compare_variable(self):
         sarr = self.str_array1
         svar = self.str_constant
