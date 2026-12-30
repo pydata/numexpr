@@ -581,9 +581,11 @@ stringcmp(const char *s1, const char *s2, npy_intp maxlen1, npy_intp maxlen2)
 
     maxlen = (maxlen1 > maxlen2) ? maxlen1 : maxlen2;
     for (nextpos = 1;  nextpos <= maxlen;  nextpos++) {
-        if (*s1 < *s2)
+        const auto c1 = static_cast<unsigned char>(*s1);
+        const auto c2 = static_cast<unsigned char>(*s2);
+        if (c1 < c2)
             return -1;
-        if (*s1 > *s2)
+        if (c1 > c2)
             return +1;
         s1 = (nextpos >= maxlen1) ? &null : s1+1;
         s2 = (nextpos >= maxlen2) ? &null : s2+1;
