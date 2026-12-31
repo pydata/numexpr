@@ -14,6 +14,11 @@ Changes from 2.14.2 to 2.14.3
   by the sanitizer raise ``ValueError``; and unknown functions raise
   ``TypeError``. Sanitization can still be explicitly disabled with
   ``sanitize=False`` or ``NUMEXPR_SANITIZE=0``.
+* Fixed integer ``%`` returning wrong, often negative, results when the
+  remainder plus the divisor does not fit in the type, like
+  ``5 % (2**31 - 1)`` for ``int32``. Dividing the smallest integer by -1 with
+  ``%`` or ``//`` no longer is undefined behavior and gives the same result as
+  in NumPy.
 
 Changes from 2.14.1 to 2.14.2
 -----------------------------
