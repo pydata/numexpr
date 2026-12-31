@@ -11,6 +11,7 @@
 import __future__
 
 import ast as pyast
+import math
 import os
 import sys
 import threading
@@ -325,6 +326,148 @@ def _forbidden_expression(expression):
     raise ValueError(f'Expression {expression} has forbidden syntax.')
 
 
+# A constant integer power is folded by Python itself while the sanitized
+# expression is evaluated, before any NumExpr node is built.  Without a
+# bound, a short expression such as ``9**9**9`` makes Python build an
+# integer with roughly 1.2 billion bits, hanging the process and holding
+# the GIL.  NumExpr constants are ultimately stored as int64 or double, so
+# a result anywhere near this size can never be represented anyway (it
+# already raises OverflowError today, after the expensive computation).
+# The cap is deliberately far above that usable range so that constant
+# subexpressions which are later reduced by other constant arithmetic
+# keep working.
+_MAX_CONSTANT_POW_RESULT_BITS = 65536
+
+# Returned by _constant_int_value() for a constant integer subexpression
+# whose magnitude is known to exceed the cap above.  Keeping this distinct
+# from None (not a constant integer at all) lets the power check reject
+# operands built with shifts or multiplication as well as with ``**``.
+_CONSTANT_TOO_BIG = object()
+
+
+def _pow_result_too_big(base, exponent):
+    """True if ``base ** exponent`` would exceed the bit-length cap.
+
+    Both operands are plain ints.  The result size is estimated from the
+    operand sizes; the power itself is never computed here.
+    """
+    if exponent < 0 or base in (-1, 0, 1):
+        return False
+    if exponent > _MAX_CONSTANT_POW_RESULT_BITS:
+        # abs(base) >= 2, so the result needs more than ``exponent`` bits.
+        return True
+    result_bits = exponent * math.log2(abs(base)) + 1
+    return result_bits > _MAX_CONSTANT_POW_RESULT_BITS
+
+
+def _constant_int_value(node, depth=0):
+    """Value of a constant integer subexpression, if it has one.
+
+    Returns the int value when it fits within the bit-length cap,
+    _CONSTANT_TOO_BIG when the subexpression is a constant integer known
+    to exceed the cap, and None when the subexpression is not a constant
+    integer (a variable, a float, a call, ...).  Every intermediate
+    result is size-checked before it is computed, so evaluating a
+    subexpression here is always cheap.
+    """
+    if depth > 100:
+        return None
+    if isinstance(node, pyast.Constant):
+        if isinstance(node.value, bool):
+            return int(node.value)
+        if isinstance(node.value, int):
+            if node.value.bit_length() > _MAX_CONSTANT_POW_RESULT_BITS:
+                return _CONSTANT_TOO_BIG
+            return node.value
+        return None
+    if isinstance(node, pyast.UnaryOp) and isinstance(
+            node.op, (pyast.UAdd, pyast.USub, pyast.Invert)):
+        value = _constant_int_value(node.operand, depth + 1)
+        if value is None or value is _CONSTANT_TOO_BIG:
+            return value
+        if isinstance(node.op, pyast.USub):
+            return -value
+        if isinstance(node.op, pyast.Invert):
+            return ~value
+        return value
+    if not isinstance(node, pyast.BinOp):
+        return None
+    left = _constant_int_value(node.left, depth + 1)
+    right = _constant_int_value(node.right, depth + 1)
+    if left is None or right is None:
+        return None
+    if left is _CONSTANT_TOO_BIG or right is _CONSTANT_TOO_BIG:
+        return _CONSTANT_TOO_BIG
+    op = node.op
+    if isinstance(op, pyast.Pow):
+        if right < 0:
+            # int ** negative int is a float in Python, not an int.
+            return None
+        if _pow_result_too_big(left, right):
+            return _CONSTANT_TOO_BIG
+        return left ** right
+    if isinstance(op, pyast.Mult):
+        if (left.bit_length() + right.bit_length()
+                > _MAX_CONSTANT_POW_RESULT_BITS):
+            return _CONSTANT_TOO_BIG
+        return left * right
+    if isinstance(op, pyast.LShift):
+        if right < 0:
+            return None
+        if left == 0:
+            return 0
+        if left.bit_length() + right > _MAX_CONSTANT_POW_RESULT_BITS:
+            return _CONSTANT_TOO_BIG
+        return left << right
+    if isinstance(op, pyast.RShift):
+        if right < 0:
+            return None
+        if right > _MAX_CONSTANT_POW_RESULT_BITS:
+            return 0 if left >= 0 else -1
+        return left >> right
+    if isinstance(op, (pyast.FloorDiv, pyast.Mod)):
+        if right == 0:
+            return None
+        if isinstance(op, pyast.FloorDiv):
+            return left // right
+        return left % right
+    if isinstance(op, pyast.Add):
+        result = left + right
+    elif isinstance(op, pyast.Sub):
+        result = left - right
+    elif isinstance(op, pyast.BitOr):
+        result = left | right
+    elif isinstance(op, pyast.BitAnd):
+        result = left & right
+    elif isinstance(op, pyast.BitXor):
+        result = left ^ right
+    else:
+        return None
+    if result.bit_length() > _MAX_CONSTANT_POW_RESULT_BITS:
+        return _CONSTANT_TOO_BIG
+    return result
+
+
+def _check_constant_pow(node, expression):
+    """Reject a constant integer power with an unbounded result size.
+
+    Only powers whose base and exponent are both constant integers are
+    checked: a variable operand goes through the VM, and a float or
+    complex operand overflows quickly in Python.  Nested constant powers
+    are visited as their own nodes by the caller, so ``1**(9**9**9)`` is
+    rejected for its inner power even though the outer result would be 1.
+    """
+    base = _constant_int_value(node.left)
+    exponent = _constant_int_value(node.right)
+    if base is None or exponent is None:
+        return
+    if (base is _CONSTANT_TOO_BIG or exponent is _CONSTANT_TOO_BIG
+            or _pow_result_too_big(base, exponent)):
+        raise ValueError(
+            f'Expression {expression} has a constant power whose result '
+            f'would exceed {_MAX_CONSTANT_POW_RESULT_BITS} bits.')
+
+
 def _is_dunder_name(name):
     # Not a security boundary: a bare Name can only ever become a VariableNode,
     # since every name in `co_names` is bound before `eval` and builtins are
@@ -348,6 +491,8 @@ def _sanitize_expression(expression):
             _forbidden_expression(expression)
         if node_type is pyast.Name and _is_dunder_name(node.id):
             _forbidden_expression(expression)
+        if node_type is pyast.BinOp and isinstance(node.op, pyast.Pow):
+            _check_constant_pow(node, expression)
         if node_type is pyast.Attribute and node.attr not in ('real', 'imag'):
             _forbidden_expression(expression)
         if node_type is pyast.Call:

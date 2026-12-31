@@ -771,6 +771,28 @@ class test_evaluate(TestCase):
             with self.assertRaisesRegex(TypeError, 'unknown function: foo'):
                 evaluate('foo(a)', local_dict={'a': a})
 
+            # A constant integer power is folded by Python while the
+            # expression is evaluated, so an unbounded one hangs the
+            # process building a huge integer.  Reject it up front,
+            # wherever it appears in the expression.
+            for expr in ('9**9**9', 'a + 9**9**9', '9**9**9 + a',
+                         '2**(10**9)', '1**(9**9**9)',
+                         '2**((10**9)*(10**9))', '2**(1<<100000)'):
+                with self.assertRaisesRegex(
+                        ValueError, 'constant power'):
+                    evaluate(expr, local_dict={'a': a})
+            with self.assertRaisesRegex(ValueError, 'constant power'):
+                NumExpr('9**9**9', [])
+
+            # Ordinary constant powers, and powers with a variable
+            # operand, are unaffected.
+            assert_array_equal(
+                evaluate('a + 2**10', local_dict={'a': a}), a + 2**10)
+            assert_array_equal(
+                evaluate('a**2 + 9**9', local_dict={'a': a}),
+                a**2 + 9**9)
+            assert_array_equal(evaluate('2**40'), 2**40)
+
             # sanitize=None must resolve to the secure default for NumExpr.
             with self.assertRaises(ValueError):
                 NumExpr('(a,)[0]', [('a', double)], sanitize=None)
