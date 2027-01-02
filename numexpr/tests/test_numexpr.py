@@ -860,6 +860,29 @@ class test_evaluate(TestCase):
         main_l = evaluate('b // m')
         assert_equal(main_l, a // m)
 
+    def test_float_mod(self):
+        for dtype in (np.float32, np.float64):
+            eps = np.finfo(dtype).eps
+            decimals = np.arange(-50, 51) / 10
+            values = np.concatenate([decimals, [1e-20, -1e-20, 1e20, -1e20, 7e30]])
+            a, b = np.meshgrid(values.astype(dtype), values[values != 0].astype(dtype))
+            x = evaluate('a % b')
+            assert_equal(x.dtype, dtype)
+            # 0 <= x <= b, or b <= x <= 0 for a negative b
+            assert np.all(x * np.sign(b) >= 0)
+            assert np.all(np.abs(x) <= np.abs(b))
+            assert np.all(np.abs(x - np.mod(a, b)) <= 4 * eps * np.abs(a))
+
+    def test_float_mod_special_values(self):
+        for dtype in (np.float32, np.float64):
+            values = np.array([0, -0.0, 1, -1, np.inf, -np.inf, np.nan], dtype=dtype)
+            a, b = np.meshgrid(values, values)
+            with np.errstate(invalid='ignore'):
+                expected = np.mod(a, b)
+            x = evaluate('a % b')
+            assert_equal(x, expected)
+            assert_equal(np.signbit(x[x == 0]), np.signbit(expected[x == 0]))
+
     def test_negative_power_scalar(self):
         # Test for issue #428, where the power is negative and the base is an
         # integer. This was running afoul in the precomputation in `expressions.py:pow_op()`

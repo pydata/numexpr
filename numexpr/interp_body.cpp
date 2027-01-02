@@ -325,7 +325,7 @@
 #else
             VEC_ARG2(f_dest = powf(f1, f2));
 #endif
-        case OP_MOD_FFF: VEC_ARG2(f_dest = f1 - floorf(f1/f2) * f2);
+        case OP_MOD_FFF: VEC_ARG2(f_dest = float_mod(f1, f2));
         case OP_FLOORDIV_FFF: VEC_ARG2(f_dest = floorf(f1/f2));
 
         case OP_SQRT_FF:
@@ -377,7 +377,7 @@
 #else
             VEC_ARG2(d_dest = pow(d1, d2));
 #endif
-        case OP_MOD_DDD: VEC_ARG2(d_dest = d1 - floor(d1/d2) * d2);
+        case OP_MOD_DDD: VEC_ARG2(d_dest = float_mod(d1, d2));
         case OP_FLOORDIV_DDD: VEC_ARG2(d_dest = floor(d1/d2));
 
         case OP_SQRT_DD:

@@ -2,6 +2,8 @@
 #include <math.h>
 #include <string.h>
 #include <assert.h>
+#include <cmath>
+#include <limits>
 #include <vector>
 #include "numexpr_config.hpp" // isnan definitions
 
@@ -22,6 +24,24 @@ inline float signf(float x){
         if (x < 0) {return -1;}
         return 0; // handles +0.0 and -0.0
     }
+
+// The % of Python for floats: the result has the sign of b and is smaller than b.
+// The formula on the first line is fast, but it can be off by a whole b when a / b
+// rounds to an integer, loses all digits when a / b is large, and is NaN when b is
+// infinite. Use the exact, slower fmod when the rounding error is not small next to
+// b, or when the result is within rounding error of one of the ends of the range.
+template <typename T>
+inline T float_mod(T a, T b) {
+    T r = a - std::floor(a / b) * b;
+    T err = std::fabs(a) * 4 * std::numeric_limits<T>::epsilon();
+    if (err * 1024 < std::fabs(b) && std::fabs(r) > err &&
+        std::fabs(b) - std::fabs(r) > err && (r < 0) == (b < 0)) {
+        return r;
+    }
+    r = std::fmod(a, b);
+    if (r == 0) return std::copysign(r, b);
+    return ((r < 0) != (b < 0)) ? r + b : r;
+}
 
 // round function for ints
 inline int rinti(int x) {return x;}
