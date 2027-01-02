@@ -14,6 +14,10 @@ Changes from 2.14.2 to 2.14.3
   by the sanitizer raise ``ValueError``; and unknown functions raise
   ``TypeError``. Sanitization can still be explicitly disabled with
   ``sanitize=False`` or ``NUMEXPR_SANITIZE=0``.
+* Fixed ``%`` for floats when the quotient is close to an integer, very large,
+  or when the divisor is infinite. For example, ``1.0 % 0.1`` could return
+  ``0.0`` or a small negative number, and ``1e20 % 3`` returned ``0.0`` or
+  ``4096.0``.
 
 Changes from 2.14.1 to 2.14.2
 -----------------------------
